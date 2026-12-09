@@ -239,7 +239,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
     <div id="total" aria-live="polite">0</div>
     <p class="sub">우리 단과대 누적 클릭</p>
     <div class="tapwrap">
-      <svg id="crown" viewBox="0 0 120 80" aria-label="1등 단과대 왕관" role="img" hidden>
+      <svg id="crown" viewBox="0 0 120 80" aria-label="1등 단과대 왕관" role="img" style="display:none">
         <path d="M10 70L4 18l30 24L60 6l26 36 30-24-6 52z" fill="#F2B705" stroke="#1F2A24" stroke-width="5" stroke-linejoin="round"/>
         <rect x="8" y="62" width="104" height="14" rx="4" fill="#E0A800" stroke="#1F2A24" stroke-width="5"/>
         <circle cx="60" cy="40" r="7" fill="#A6192E" stroke="#1F2A24" stroke-width="3"/>
@@ -451,10 +451,16 @@ const firebaseConfig = {
   };
 
   let selected = null;
-  let state = { school:null, counts:{}, owned:[], equip:{...DEFAULT_EQUIP} };
+  let state = { school:null, counts:{}, owned:[], equip:{...DEFAULT_EQUIP}, sent:null };
   let fs = null, uid = null, connected = false, online = false, lastFetch = 0;
   let serverTotals = new Map();     // 학교별 서버 합계
-  let pending = {};                 // 아직 서버에 안 보낸 클릭
+  // 아직 서버에 안 보낸 클릭 = 내가 누른 수 - 서버에 보낸 수 (기기에 저장돼서 새로고침해도 안 사라짐)
+  let sentKnown = !!state.sent;
+  function getPending(){
+    const out = {}; if (!state.sent) return out;
+    for (const [k,v] of Object.entries(state.counts)){ const d = v - (state.sent[k]||0); if (d > 0 && SET.has(k)) out[k] = d; }
+    return out;
+  }
   let writing = false, dirty = false, timer = null;
   let expanded = false, lastTap = 0, statusMsg = '', shopTab = 'bg';
 
@@ -465,6 +471,7 @@ const firebaseConfig = {
       if (typeof s.school === 'string') state.school = s.school;
       state.counts = cleanCounts(s.counts);
       state.owned = cleanOwned(s.owned);
+      if (s.sent && typeof s.sent === 'object') state.sent = cleanCounts(s.sent);
       state.equip = cleanEquip(s.equip, state.owned) || {...DEFAULT_EQUIP};
     }
   }catch(e){}
@@ -512,7 +519,7 @@ const firebaseConfig = {
   function totals(){
     const t = new Map();
     const add = c => { for (const [k,v] of Object.entries(c)) if (SET.has(k)) t.set(k,(t.get(k)||0)+v); };
-    if (online){ add(Object.fromEntries(serverTotals)); add(pending); }
+    if (online && sentKnown){ add(Object.fromEntries(serverTotals)); add(getPending()); }
     else add(state.counts);
     return [...t.entries()].filter(e => e[1] > 0).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0],'ko'));
   }
@@ -529,7 +536,7 @@ const firebaseConfig = {
     $('coins').textContent = $('coins2').textContent = fmt(balance());
     const rk = $('rank');
     if (myIdx >= 0){ rk.hidden = false; rk.textContent = (myIdx+1) + '위'; } else rk.hidden = true;
-    $('crown').hidden = !(myIdx === 0 && myTotal > 0);
+    $('crown').style.display = (myIdx === 0 && myTotal > 0) ? 'block' : 'none';
 
     const list = $('list'); list.textContent = '';
     if (!ranked.length){
@@ -595,7 +602,6 @@ const firebaseConfig = {
     if (now - lastTap < 45) return;           // auto-clicker guard
     lastTap = now;
     state.counts[state.school] = (state.counts[state.school]||0) + 1;
-    pending[state.school] = (pending[state.school]||0) + 1;
     saveLocal(); render(); effect(e); schedule();
     const pill = $('coinPill'); pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump');
   });
@@ -700,32 +706,31 @@ const firebaseConfig = {
   function schedule(){ dirty = true; }
 
   async function flush(){
-    if (writing || !fs || !uid) return;
-    const hasPending = Object.keys(pending).length > 0;
-    if (!dirty && !hasPending) return;
+    if (writing || !fs || !uid || !sentKnown) return;
+    const pending = getPending();
+    if (!dirty && !Object.keys(pending).length) return;
     writing = true; dirty = false;
     const sending = {};
-    for (const [sch,n] of Object.entries(pending)){
-      const k = Math.min(n, MAX_PER_WRITE);
-      if (k > 0 && SET.has(sch)) sending[sch] = k;
-    }
-    for (const [sch,k] of Object.entries(sending)){ pending[sch] -= k; if (pending[sch] <= 0) delete pending[sch]; }
+    for (const [sch,n] of Object.entries(pending)) sending[sch] = Math.min(n, MAX_PER_WRITE);
+    const nextSent = {...state.sent};
+    for (const [sch,k] of Object.entries(sending)) nextSent[sch] = (nextSent[sch]||0) + k;
     try{
       const batch = fs.batch();
       const inc = firebase.firestore.FieldValue.increment;
       for (const [sch,k] of Object.entries(sending)) batch.set(fs.collection('sjc_colleges').doc(sch), {name: sch, total: inc(k)}, {merge: true});
       batch.set(fs.collection('sjc_users').doc(uid), {
-        school: state.school || '', counts: {...state.counts}, owned: [...state.owned], equip: {...state.equip},
+        school: state.school || '', counts: nextSent, owned: [...state.owned], equip: {...state.equip},
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       });
       await batch.commit();
+      state.sent = nextSent; saveLocal();
       // 서버에 반영된 만큼 화면 합계에 미리 더해 둬요 (다음 집계 전까지)
       for (const [sch,k] of Object.entries(sending)) serverTotals.set(sch, (serverTotals.get(sch)||0) + k);
       if (statusMsg.startsWith('저장이')) statusMsg = '';
+      if (Object.keys(getPending()).length) dirty = true;
     }catch(e){
-      for (const [sch,k] of Object.entries(sending)) pending[sch] = (pending[sch]||0) + k;
       dirty = true;
-      statusMsg = '저장이 잠시 안 되고 있어요. 다음 집계 때 다시 시도할게요.';
+      statusMsg = '저장이 잠시 안 되고 있어요. 누른 클릭은 이 기기에 남아 있다가 다음 집계 때 다시 보내져요.';
     }finally{
       writing = false; render();
     }
@@ -761,6 +766,9 @@ const firebaseConfig = {
   function mergeMine(data){
     const remote = cleanCounts(data.counts);
     for (const [k,v] of Object.entries(remote)) if ((state.counts[k]||0) < v) state.counts[k] = v;
+    const sent = state.sent || {};
+    for (const [k,v] of Object.entries(remote)) if ((sent[k]||0) < v) sent[k] = v;
+    state.sent = sent; sentKnown = true;
     for (const k of cleanOwned(data.owned)) if (!state.owned.includes(k)) state.owned.push(k);
     const rEquip = cleanEquip(data.equip, state.owned);
     if (rEquip) state.equip = rEquip;
@@ -788,6 +796,8 @@ const firebaseConfig = {
       try{
         const doc = await fs.collection('sjc_users').doc(uid).get();
         if (doc.exists) mergeMine(doc.data());
+        else if (!state.sent){ state.sent = {}; sentKnown = true; saveLocal(); }
+        flush();
       }catch(e){}
       render();
     });
