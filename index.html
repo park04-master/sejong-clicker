@@ -183,6 +183,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
 #pick button[aria-selected="true"]{background:var(--gold);color:var(--gold-ink)}
 #pick button[aria-selected="true"] span{color:var(--gold-ink)}
 #pick .none{padding:12px;color:var(--muted);font-size:14px}
+.hint{font-size:12px !important;margin:8px 0 0 !important;color:var(--muted)}
 #regErr{color:var(--hot);font-size:13px;min-height:1.4em;margin-top:6px}
 .row{display:flex;gap:8px;margin-top:8px}
 .row button{font:inherit;font-size:16px;padding:12px;border-radius:8px;border:2px solid var(--ink);cursor:pointer;color:var(--ink);background:transparent}
@@ -259,6 +260,7 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
     <h3 id="regTitle">어느 단과대예요?</h3>
     <p>소속 단과대를 골라 주세요. 같은 단과대 사람들과 클릭 수가 합쳐져요.</p>
     <input id="regInput" type="search" maxlength="30" placeholder="단과대 검색 (예: 소융)" aria-label="단과대 검색">
+    <p class="hint">국방AI융합시스템공학과, 국방AI로봇융합공학과, 항공시스템공학과, 사이버국방학과는 <b>국방계약학과</b>를 골라 주세요.</p>
     <ul id="pick" role="listbox" aria-label="단과대 목록"></ul>
     <div id="regErr"></div>
     <div class="row">
@@ -301,11 +303,11 @@ const firebaseConfig = {
   // ===== 단과대 목록: 바뀌면 여기만 고치면 돼요 (Firebase 규칙 목록도 같이) =====
   const SCHOOLS = [
     '인문과학대학','사회과학대학','경영경제대학','호텔관광대학','자연과학대학',
-    '생명과학대학','전자정보공학대학','소프트웨어융합대학','공과대학','예체능대학','자유전공학부'
+    '생명과학대학','전자정보공학대학','소프트웨어융합대학','공과대학','예체능대학','자유전공학부','국방계약학과'
   ];
   const SET = new Set(SCHOOLS);
   const SHORT = {'인문과학대학':'인문대','사회과학대학':'사과대','경영경제대학':'경영경제대','호텔관광대학':'호관대','자연과학대학':'자과대',
-    '생명과학대학':'생과대','전자정보공학대학':'전정대','소프트웨어융합대학':'소융대','공과대학':'공대','예체능대학':'예체대','자유전공학부':'자유전공'};
+    '생명과학대학':'생과대','전자정보공학대학':'전정대','소프트웨어융합대학':'소융대','공과대학':'공대','예체능대학':'예체대','자유전공학부':'자유전공','국방계약학과':'국방'};
 
   // ===== 상점 상품: 가격(코인) 조정은 여기서 =====
   const SHOP = {
@@ -330,6 +332,7 @@ const firebaseConfig = {
       {id:'helmet',     name:'안전모',      price:2000, col:'공과대학'},
       {id:'palette',    name:'팔레트',      price:2000, col:'예체능대학'},
       {id:'compass',    name:'나침반',      price:2000, col:'자유전공학부'},
+      {id:'salute',     name:'충성! 방탄모', price:2000, col:'국방계약학과'},
       {id:'jacket',     name:'과잠',        price:3500},
       {id:'goldjacket', name:'황금 과잠',    price:10000}
     ],
@@ -438,6 +441,19 @@ const firebaseConfig = {
       <circle cx="126" cy="44" r="14" fill="#5FA8D3" stroke="#1F2A24" stroke-width="3"/><circle cx="160" cy="70" r="14" fill="#5FD3B3" stroke="#1F2A24" stroke-width="3"/>
       <circle cx="48" cy="126" r="12" fill="#9B6BD3" stroke="#1F2A24" stroke-width="3"/>
       ${T(100,104,30,'#FFFFFF','stroke="#1F2A24" stroke-width="7" paint-order="stroke" stroke-linejoin="round"')}클릭!</text></svg>`,
+    salute: `<svg viewBox="0 0 200 200" aria-hidden="true">
+      <g stroke="#1F2A24" stroke-width="5" stroke-linejoin="round">
+        <path d="M20 128c0-58 34-96 80-96s80 38 80 96z" fill="#5B6B3A"/>
+        <path d="M6 128h188c4 0 6 4 3 8l-8 12H11l-8-12c-3-4-1-8 3-8z" fill="#4A5830"/>
+      </g>
+      <g stroke="#3E4A28" stroke-width="3" opacity=".7"><path d="M40 72l40 52M70 46l44 80M106 36l40 90M146 52l24 64M40 104l60-58M60 124l78-86M104 126l62-62"/></g>
+      <path d="M46 110c4-30 20-52 42-62" stroke="#8A9A62" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <g transform="translate(172 118) rotate(-58)">
+        <path d="M-10 30h28v40h-28z" fill="#4A5830" stroke="#1F2A24" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M-14 -50c0-7 6-12 13-12h20c7 0 13 5 13 12v76c0 6-5 10-11 10h-24c-6 0-11-4-11-10z" fill="#F4C9A0" stroke="#1F2A24" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M-3 -58v34M9 -60v36M21 -58v34" stroke="#C98F63" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      ${T(88,104,30,'#FFFFFF','stroke="#1F2A24" stroke-width="7" paint-order="stroke" stroke-linejoin="round"')}클릭!</text></svg>`,
     compass: `<svg viewBox="0 0 200 200" aria-hidden="true">
       <circle cx="100" cy="100" r="88" fill="#C9A13E" stroke="#1F2A24" stroke-width="5" stroke-linejoin="round"/>
       <circle cx="100" cy="100" r="72" fill="#FFF9EC" stroke="#1F2A24" stroke-width="5" stroke-linejoin="round"/>
